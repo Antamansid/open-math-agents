@@ -105,8 +105,14 @@ def splitRuns : List Bool → List Bool × List Bool
 
 def joinRuns : List Bool → List Bool → List Bool
   | [], _ => []
-  | x :: _, [] => [x]
-  | x :: xs, y :: ys => x :: y :: joinRuns xs ys
+  | x :: xs, ys => x :: joinRuns ys xs
+termination_by xs ys => xs.length + ys.length
+
+theorem join_split (ds : List Bool) :
+    joinRuns (splitRuns ds).1 (splitRuns ds).2 = ds := by
+  induction ds with
+  | nil => simp [splitRuns, joinRuns]
+  | cons d ds ih => simp [splitRuns, joinRuns, ih]
 
 def Shape (p : List Bool × List Bool) : Prop :=
   p.1.length = p.2.length ∨ p.1.length = p.2.length + 1
@@ -120,49 +126,16 @@ theorem shape_split (ds : List Bool) : Shape (splitRuns ds) := by
 
 theorem split_join (xs ys : List Bool) (h : Shape (xs, ys)) :
     splitRuns (joinRuns xs ys) = (xs, ys) := by
-  induction xs generalizing ys with
-  | nil =>
-      cases ys with
-      | nil => rfl
-      | cons y ys => simp [Shape] at h
-  | cons x xs ih =>
-      cases ys with
-      | nil =>
-          have hx : xs.length = 0 := by
-            simp only [Shape, List.length_cons, List.length_nil] at h
-            omega
-          have e : xs = [] := by simpa using hx
-          subst xs
-          rfl
-      | cons y ys =>
-          have hs : Shape (xs, ys) := by
-            simp only [Shape, List.length_cons] at *
-            omega
-          simp [joinRuns, splitRuns, ih ys hs]
-
-theorem split_injective : Function.Injective splitRuns := by
-  intro ds
-  induction ds with
-  | nil =>
-      intro es h
-      cases es with
-      | nil => rfl
-      | cons e es =>
-          have he := congrArg Prod.fst h
-          simp [splitRuns] at he
-  | cons d ds ih =>
-      intro es h
-      cases es with
-      | nil =>
-          have he := congrArg Prod.fst h
-          simp [splitRuns] at he
-      | cons e es =>
-          have h₁ := congrArg Prod.fst h
-          have h₂ := congrArg Prod.snd h
-          simp only [splitRuns, List.cons.injEq] at h₁ h₂
-          have h₃ : splitRuns ds = splitRuns es := Prod.ext h₂ h₁.2
-          rw [h₁.1, ih h₃]
-
+  induction xs generalizing ys <;> cases ys <;> simp only [Shape, List.length_cons,
+    List.length_nil] at h
+  · simp [joinRuns, splitRuns]
+  · omega
+  case cons.nil x xs ih =>
+    have : xs = [] := List.length_eq_zero_iff.mp (by omega)
+    simp [this, joinRuns, splitRuns]
+  case cons.cons x xs ih y ys =>
+    rw [joinRuns, joinRuns]
+    simp [splitRuns, ih ys (by simp only [Shape]; omega)]
 def weight (ds : List Bool) : ℕ := ds.length + ds.count true
 
 theorem weight_cons (d : Bool) (ds : List Bool) :
@@ -191,12 +164,9 @@ def listEquiv (k : ℕ) : (Fin k → Bool) ≃ {l : List Bool // l.length = k} w
   left_inv v := by
     funext i
     simp [List.getElem_ofFn]
-  right_inv l := by
-    apply Subtype.ext
-    apply List.ext_getElem
-    · simpa using l.2.symm
-    · intro i hi hj
-      simp [List.getElem_ofFn]
+  right_inv := by
+    rintro ⟨l, rfl⟩
+    exact Subtype.ext l.ofFn_get
 
 theorem ofFn_get_some {k : ℕ} (v : Fin k → Bool) (i : ℕ) (b : Bool) :
     (List.ofFn v)[i]? = some b ↔ ∃ h : i < k, v ⟨i, h⟩ = b := by
@@ -213,7 +183,7 @@ theorem count_ofFn (k : ℕ) (v : Fin k → Bool) (b : Bool) :
       simp only [Finset.card_filter]
       by_cases h : v 0 = b <;> simp [h, Ne.symm, Nat.add_comm]
 
-def Words (n : ℕ) :=
+abbrev Words (n : ℕ) :=
   {l : List Bool // l.length = 2 * n ∧ l.count false = n ∧ Starts false l ∧ Good l}
 
 theorem valid_list (n : ℕ) (v : Fin (2 * n) → Bool) :
@@ -251,10 +221,8 @@ def wordsEquiv (n : ℕ) : {v // isValidVector n v} ≃ Words n :=
   ((listEquiv (2 * n)).subtypeEquiv
     (q := fun l => l.1.count false = n ∧ Starts false l.1 ∧ Good l.1)
     (valid_list n)).trans
-    { toFun := fun l => ⟨l.1.1, l.1.2, l.2⟩
-      invFun := fun l => ⟨⟨l.1, l.2.1⟩, l.2.2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+    (Equiv.subtypeSubtypeEquivSubtypeInter _ fun l =>
+      l.count false = n ∧ Starts false l ∧ Good l)
 
 def Pairs (n : ℕ) :=
   {p : List Bool × List Bool // weight p.1 = n ∧ weight p.2 = n ∧ Shape p}
@@ -274,13 +242,11 @@ def toPairs (n : ℕ) (l : Words n) : Pairs n := by
 def fromPairs (n : ℕ) (p : Pairs n) : Words n := by
   let ds := joinRuns p.1.1 p.1.2
   have hds : splitRuns ds = p.1 := split_join _ _ p.2.2.2
-  have h := counts_emit false ds
-  rw [hds, p.2.1, p.2.2.1] at h
-  refine ⟨emit false ds, ?_, h.1, starts_emit _ _, good_emit _ _⟩
-  have h₁ : (emit false ds).count true = n := h.2
-  have h₀ := h.1
+  have h := hds ▸ counts_emit false ds
+  have h₁ : (emit false ds).count true = weight p.1.2 := h.2
   have hs := sum_counts (emit false ds)
-  omega
+  rw [h.1, h₁, p.2.1, p.2.2.1] at hs
+  exact ⟨emit false ds, by omega, h.1.trans p.2.1, starts_emit _ _, good_emit _ _⟩
 
 def pairsEquiv (n : ℕ) : Words n ≃ Pairs n where
   toFun := toPairs n
@@ -289,7 +255,7 @@ def pairsEquiv (n : ℕ) : Words n ≃ Pairs n where
     apply Subtype.ext
     change emit false
       (joinRuns (splitRuns (parse l.1)).1 (splitRuns (parse l.1)).2) = l.1
-    rw [split_injective (split_join _ _ (shape_split (parse l.1)))]
+    rw [join_split]
     exact emit_parse _ _ l.2.2.2.1 l.2.2.2.2
   right_inv p := by
     apply Subtype.ext
@@ -297,7 +263,7 @@ def pairsEquiv (n : ℕ) : Words n ≃ Pairs n where
     rw [parse_emit]
     exact split_join _ _ p.2.2.2
 
-def Runs (n k : ℕ) := {ds : List Bool // ds.length = k ∧ weight ds = n}
+abbrev Runs (n k : ℕ) := {ds : List Bool // ds.length = k ∧ weight ds = n}
 
 def Fiber (n k : ℕ) :=
   (Runs n k × Runs n k) ⊕ (Runs n (k + 1) × Runs n k)
@@ -326,10 +292,8 @@ noncomputable def fiberEquiv (n : ℕ) : Pairs n ≃ (Σ k : Fin (n + 1), Fiber 
     by_cases h : p.1.1.length = p.1.2.length <;> simp [pack, unpack, h]
   right_inv s := by
     rcases s with ⟨⟨k, hk⟩, ⟨⟨xs, hx, hw⟩, ⟨ys, hy, hv⟩⟩ | ⟨⟨xs, hx, hw⟩, ⟨ys, hy, hv⟩⟩⟩
-    · change ys.length = k at hy
-      subst k
-      simp [pack, unpack, hx]
-    · change ys.length = k at hy
+    all_goals
+      change ys.length = k at hy
       subst k
       simp [pack, unpack, hx]
 
@@ -341,10 +305,7 @@ def runVectorsEquiv (n k : ℕ) : RunVectors n k ≃ Runs n k :=
     intro v
     change _ ↔ weight (List.ofFn v) = n
     rw [weight, List.length_ofFn, count_ofFn])).trans
-    { toFun := fun l => ⟨l.1.1, l.1.2, l.2⟩
-      invFun := fun l => ⟨⟨l.1, l.2.1⟩, l.2.2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+    (Equiv.subtypeSubtypeEquivSubtypeInter _ fun l => weight l = n)
 
 instance runsFinite (n k : ℕ) : Finite (Runs n k) :=
   have : Finite (RunVectors n k) := by
@@ -381,13 +342,7 @@ theorem card_runs (n k : ℕ) : Nat.card (Runs n k) = coeff n k := by
       Fintype.card_coe, Finset.card_powersetCard]
     simp
   · rw [coeff, if_neg h]
-    apply Nat.card_eq_zero.mpr
-    left
-    refine ⟨fun l => ?_⟩
-    have hl := l.2.1
-    have hw := l.2.2
-    simp only [weight] at hw
-    omega
+    exact Nat.card_eq_zero.mpr (.inl ⟨fun ⟨_, hl, hw⟩ => h (by unfold weight at hw; omega)⟩)
 
 instance fiberFinite (n k : ℕ) : Finite (Fiber n k) := by
   unfold Fiber
@@ -400,8 +355,7 @@ theorem a_count (n : ℕ) :
   rw [Nat.card_congr (wordsEquiv n), Nat.card_congr (pairsEquiv n),
     Nat.card_congr (fiberEquiv n), Nat.card_sigma]
   simp only [Fiber, Nat.card_sum, Nat.card_prod, card_runs]
-  exact Fin.sum_univ_eq_sum_range
-    (fun k => coeff n k * coeff n k + coeff n (k + 1) * coeff n k) (n + 1)
+  rw [← Fin.sum_univ_eq_sum_range]
 
 theorem squares (n : ℕ) (hn : 0 < n) :
     2 * a n = ∑ k ∈ Finset.range (n + 1), (coeff n k + coeff n (k + 1)) ^ 2 := by
@@ -410,13 +364,9 @@ theorem squares (n : ℕ) (hn : 0 < n) :
   have hend : c (n + 1) = 0 := by simp [c, coeff]
   have hs : (∑ k ∈ Finset.range (n + 1), c (k + 1) ^ 2) =
       ∑ k ∈ Finset.range (n + 1), c k ^ 2 := by
-    calc
-      _ = ∑ k ∈ Finset.range ((n + 1) + 1), c k ^ 2 := by
-        rw [Finset.sum_range_succ' (fun k => c k ^ 2) (n + 1)]
-        simp [hzero]
-      _ = _ := by
-        rw [Finset.sum_range_succ (fun k => c k ^ 2) (n + 1)]
-        simp [hend]
+    have h := Finset.sum_range_succ (fun k => c k ^ 2) (n + 1)
+    rw [Finset.sum_range_succ' (fun k => c k ^ 2) (n + 1)] at h
+    simpa [hzero, hend] using h
   symm
   calc
     (∑ k ∈ Finset.range (n + 1), (c k + c (k + 1)) ^ 2) =
@@ -441,10 +391,6 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a003440.main := by
     simp [coeff]
   · intro n hn
     rw [squares n hn]
-    apply Finset.sum_congr rfl
-    intro k hk
-    have hkn : k ≤ n := by
-      have := Finset.mem_range.mp hk
-      omega
-    have hs : k + 1 ≤ n ↔ k < n := by omega
-    simp only [coeff, if_pos hkn, hs]
+    refine Finset.sum_congr rfl fun k hk => ?_
+    have hkn := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
+    simp only [coeff, if_pos hkn, Nat.succ_le_iff]

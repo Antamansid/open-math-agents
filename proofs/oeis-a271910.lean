@@ -221,19 +221,10 @@ private theorem raised_cross (a b c : Point) :
   simp [raisedPoint_apply, cross]
 
 private theorem raised_isosceles (S : Shape) : IsIsosceles (raised S) ↔ IsIsosceles S := by
-  constructor
-  · rintro ⟨a', ha', b', hb', c', hc', hab, hac, hbc, hd, hn⟩
-    obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp ha'
-    obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp hb'
-    obtain ⟨c, hc, rfl⟩ := Finset.mem_map.mp hc'
-    exact ⟨a, ha, b, hb, c, hc, fun e => hab (congrArg raisedPoint e),
-      fun e => hac (congrArg raisedPoint e), fun e => hbc (congrArg raisedPoint e),
-      by simpa only [raised_dist2] using hd, by simpa only [raised_cross] using hn⟩
-  · rintro ⟨a, ha, b, hb, c, hc, hab, hac, hbc, hd, hn⟩
-    exact ⟨raisedPoint a, Finset.mem_map_of_mem _ ha, raisedPoint b, Finset.mem_map_of_mem _ hb,
-      raisedPoint c, Finset.mem_map_of_mem _ hc, fun e => hab (raisedPoint.injective e),
-      fun e => hac (raisedPoint.injective e), fun e => hbc (raisedPoint.injective e),
-      by simpa only [raised_dist2] using hd, by simpa only [raised_cross] using hn⟩
+  change IsIsosceles (S.map raisedPoint) ↔ _
+  rw [Finset.map_eq_image]
+  simp only [IsIsosceles, Finset.exists_mem_image, raisedPoint.injective.ne_iff,
+    raised_dist2, raised_cross]
 
 def raisedTriangles (n k : ℕ) : Finset Shape := (triangles n k).map raised
 
@@ -260,16 +251,9 @@ theorem mem_raisedTriangles {n k : ℕ} {S : Shape} :
   · rintro ⟨hb, hc, hi⟩
     let U := S.image lowerPoint
     have he : raised U = S := by
-      ext p
-      constructor
-      · intro hmem
-        obtain ⟨q, hq, rfl⟩ := Finset.mem_map.mp hmem
-        obtain ⟨p', hp', heq⟩ := Finset.mem_image.mp hq
-        rw [← heq, raise_after_lower (hb p' hp').2.1]
-        exact hp'
-      · intro hp
-        exact Finset.mem_map.mpr ⟨lowerPoint p, Finset.mem_image_of_mem _ hp,
-          raise_after_lower (hb p hp).2.1⟩
+      change (S.image lowerPoint).map raisedPoint = S
+      rw [Finset.map_eq_image, Finset.image_image]
+      exact (Finset.image_congr fun p hp => raise_after_lower (hb p hp).2.1).trans Finset.image_id
     refine Finset.mem_map.mpr ⟨U, mem_triangles.mpr ⟨?_, ?_, ?_⟩, he⟩
     · intro q hq
       obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hq
@@ -282,12 +266,9 @@ theorem mem_raisedTriangles {n k : ℕ} {S : Shape} :
 private theorem omitted_rows_subset (n m : ℕ) :
     triangles n (m + 1) ∪ raisedTriangles n (m + 1) ⊆ triangles n (m + 2) := by
   intro S h
-  rw [mem_triangles]
-  rcases Finset.mem_union.mp h with hu | hl
-  · obtain ⟨hp, hc, hi⟩ := mem_triangles.mp hu
-    exact ⟨fun p ha => ⟨(hp p ha).1, Nat.lt_succ_of_lt (hp p ha).2⟩, hc, hi⟩
-  · obtain ⟨hp, hc, hi⟩ := mem_raisedTriangles.mp hl
-    exact ⟨fun p ha => ⟨(hp p ha).1, (hp p ha).2.2⟩, hc, hi⟩
+  simp only [Finset.mem_union, mem_triangles, mem_raisedTriangles] at h ⊢
+  rcases h with ⟨hb, hc, hi⟩ | ⟨hb, hc, hi⟩
+  all_goals exact ⟨fun p hp => by have := hb p hp; omega, hc, hi⟩
 
 private theorem omit_both_rows (n m : ℕ) :
     triangles n (m + 1) ∩ raisedTriangles n (m + 1) = raisedTriangles n m := by
@@ -295,10 +276,10 @@ private theorem omit_both_rows (n m : ℕ) :
   simp only [Finset.mem_inter, mem_triangles, mem_raisedTriangles]
   constructor
   · rintro ⟨⟨hu, hc, hi⟩, hl, _, _⟩
-    exact ⟨fun p hp => ⟨(hu p hp).1, (hl p hp).2.1, (hu p hp).2⟩, hc, hi⟩
+    exact ⟨fun p hp => by have := hu p hp; have := hl p hp; omega, hc, hi⟩
   · rintro ⟨hp, hc, hi⟩
-    exact ⟨⟨fun p ha => ⟨(hp p ha).1, (hp p ha).2.2⟩, hc, hi⟩,
-      ⟨fun p ha => ⟨(hp p ha).1, (hp p ha).2.1, Nat.lt_succ_of_lt (hp p ha).2.2⟩, hc, hi⟩⟩
+    exact ⟨⟨fun p ha => by have := hp p ha; omega, hc, hi⟩,
+      ⟨fun p ha => by have := hp p ha; omega, hc, hi⟩⟩
 
 private theorem hit_both_rows (n m : ℕ) :
     spans n (m + 1) = triangles n (m + 2) \ (triangles n (m + 1) ∪ raisedTriangles n (m + 1)) := by
@@ -307,29 +288,19 @@ private theorem hit_both_rows (n m : ℕ) :
   simp only [Finset.mem_sdiff, Finset.mem_union, mem_triangles, mem_raisedTriangles, mem_spans]
   constructor
   · rintro ⟨hp, hc, hi, ⟨b, hb, hyb⟩, t, ht, hyt⟩
-    refine ⟨⟨fun p ha => ⟨(hp p ha).1, Nat.lt_succ_of_le (hp p ha).2⟩, hc, hi⟩, ?_⟩
+    refine ⟨⟨fun p ha => by have := hp p ha; omega, hc, hi⟩, ?_⟩
     rintro (⟨hu, _, _⟩ | ⟨hl, _, _⟩)
-    · have h := (hu t ht).2
+    · have := hu t ht
       omega
-    · have h := (hl b hb).2.1
+    · have := hl b hb
       omega
   · rintro ⟨⟨hp, hc, hi⟩, hn⟩
-    refine ⟨fun p ha => ⟨(hp p ha).1, Nat.le_of_lt_succ (hp p ha).2⟩, hc, hi, ?_, ?_⟩
-    · by_contra! h
-      apply hn
-      right
-      refine ⟨?_, hc, hi⟩
-      intro p ha
-      have hne := h p ha
-      exact ⟨(hp p ha).1, by omega, (hp p ha).2⟩
-    · by_contra! h
-      apply hn
-      left
-      refine ⟨?_, hc, hi⟩
-      intro p ha
-      have hne := h p ha
-      have hy := (hp p ha).2
-      exact ⟨(hp p ha).1, by omega⟩
+    refine ⟨fun p ha => by have := hp p ha; omega, hc, hi, ?_, ?_⟩
+    all_goals
+      by_contra! h
+      rw [not_or] at hn
+    · exact hn.2 ⟨fun p ha => by have := hp p ha; have := h p ha; omega, hc, hi⟩
+    · exact hn.1 ⟨fun p ha => by have := hp p ha; have := h p ha; omega, hc, hi⟩
 
 theorem boundary_identity (n m : ℕ) :
     ((spans n (m + 1)).card : ℤ) =
@@ -448,7 +419,7 @@ theorem span_period (n h : ℕ) (hh : Tall n h) :
     exact down_up hh.pos (span_rows hh hS p hp)
 
 /-- A starting grid height for the recurrence, including the even-span boundary case. -/
-def start (n : ℕ) : ℕ := (n-1)^2 + if Even n then 4 else 3
+def start (n : ℕ) : ℕ := (n-1)^2 + if Even ((n-1)^2) then 3 else 4
 
 theorem square_pos {n : ℕ} (hn : 2 ≤ n) : 0 < (n-1)^2 :=
   pow_pos (by omega) 2
@@ -460,20 +431,13 @@ private theorem start_ge_four {n : ℕ} (hn : 2 ≤ n) : 4 ≤ start n := by
 
 private theorem tall_at_start {n k : ℕ} (hn : 2 ≤ n) (hk : start n ≤ k) :
     Tall n (k-3) := by
-  by_cases he : Even n
-  · simp only [start, if_pos he] at hk
-    exact Or.inl (by omega)
-  · simp only [start, if_neg he] at hk
-    by_cases ht : (n-1)^2 < k-3
+  unfold start at hk
+  split at hk
+  next he =>
+    rcases lt_or_eq_of_le (show (n-1)^2 ≤ k-3 by omega) with ht | hEq
     · exact Or.inl ht
-    · have hEq : (n-1)^2 = k-3 := by omega
-      have hw : Even (n-1) := by
-        rw [Nat.even_iff] at he ⊢
-        omega
-      have hs : Even ((n-1)^2) := by
-        obtain ⟨d, hd⟩ := hw
-        exact ⟨2*d^2, by rw [hd]; ring⟩
-      exact Or.inr ⟨hEq, hEq ▸ hs, hEq ▸ square_pos hn⟩
+    · exact Or.inr ⟨hEq, hEq ▸ he, hEq ▸ square_pos hn⟩
+  next => exact Or.inl (by omega)
 
 theorem triangle_recurrence {n k : ℕ} (hn : 2 ≤ n) (hk : start n ≤ k) :
     (T n k : ℤ) = 2 * T n (k-1) - 2 * T n (k-3) + T n (k-4) := by
