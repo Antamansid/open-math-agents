@@ -42,45 +42,21 @@ theorem D_stable (r b : ℕ) (h : r < (b + 2) ^ 2) : ∀ k : ℕ, D r (b + k) = 
     exact D_stable r b h k
 
 theorem rep_mod : ∀ b r : ℕ, rep r (b + 1) % 10 = D r b % 10
-  | 0, r => by
-    have e : rep r (0 + 1) = r / (0 + 1) ^ 2 * 10 ^ 0 + rep (r % (0 + 1) ^ 2) 0 := rfl
-    have e0 : rep (r % (0 + 1) ^ 2) 0 = 0 := rfl
-    rw [e, e0, D_zero]
-    simp
+  | 0, r => by simp [rep, D]
   | b + 1, r => by
-    have e : rep r (b + 1 + 1) =
-        r / (b + 2) ^ 2 * 10 ^ (b + 1) + rep (r % (b + 2) ^ 2) (b + 1) := rfl
-    have e10 : r / (b + 2) ^ 2 * 10 ^ (b + 1) = 10 * (r / (b + 2) ^ 2 * 10 ^ b) := by ring
-    rw [e, e10, D_succ, ← rep_mod b (r % (b + 2) ^ 2)]
-    omega
+    rw [rep, pow_succ (10 : ℕ) b, ← mul_assoc, Nat.mul_add_mod', D_succ, rep_mod]
 
 theorem last_digit (n : ℕ) (hn : 1 ≤ n) : A007961 n % 10 = D n n := by
-  have hs : 0 < Nat.sqrt n := Nat.sqrt_pos.mpr (by omega)
-  have h0 : n < (Nat.sqrt n + 1) ^ 2 := Nat.sqrt_lt'.mp (by omega)
-  have hlt : n < (Nat.sqrt n - 1 + 2) ^ 2 := by
-    rw [show Nat.sqrt n - 1 + 2 = Nat.sqrt n + 1 by omega]
-    exact h0
-  have hk : Nat.sqrt n - 1 + (n - (Nat.sqrt n - 1)) = n := by
-    have := Nat.sqrt_le_self n
-    omega
-  have hst : D n n = D n (Nat.sqrt n - 1) := by
-    have h := D_stable n (Nat.sqrt n - 1) hlt (n - (Nat.sqrt n - 1))
-    rw [hk] at h
-    exact h
-  have hrep : A007961 n = rep n (Nat.sqrt n - 1 + 1) := by
-    unfold A007961
-    rw [show Nat.sqrt n - 1 + 1 = Nat.sqrt n by omega]
-  have hsmall : D n (Nat.sqrt n - 1) < 10 := by
-    rcases Nat.lt_or_ge 1 (Nat.sqrt n) with h1 | h1
-    · obtain ⟨c, hc⟩ : ∃ c, Nat.sqrt n - 1 = c + 1 := ⟨Nat.sqrt n - 2, by omega⟩
-      rw [hc]
-      have := D_lt c n
-      omega
-    · have h1' : Nat.sqrt n = 1 := by omega
-      have h3 := Nat.le_three_of_sqrt_eq_one h1'
-      rw [h1', Nat.sub_self, D_zero]
-      omega
-  rw [hrep, rep_mod, hst, Nat.mod_eq_of_lt hsmall]
+  have hs := Nat.sqrt_pos.mpr (show 0 < n by omega)
+  obtain ⟨b, hb⟩ := Nat.exists_eq_succ_of_ne_zero hs.ne'
+  have hlt : n < (b + 2) ^ 2 := Nat.sqrt_lt'.mp (by omega)
+  have hn' := Nat.sqrt_le_self n
+  have stable := D_stable n b hlt (n - b)
+  rw [show b + (n - b) = n by omega] at stable
+  have hsmall : D n n < 4 := by
+    obtain ⟨c,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show n ≠ 0 by omega)
+    exact D_lt c _
+  rw [A007961, hb, rep_mod, ← stable, Nat.mod_eq_of_lt (by omega : D n n < 10)]
 
 /-- E n: shorthand for D n n, equal to the last decimal digit of A007961(n) for n >= 1. -/
 def E (n : ℕ) : ℕ := D n n
@@ -131,16 +107,7 @@ theorem e8 : E 8 = 0 := by decide
 abbrev P (m : ℕ) : Prop := 1 ≤ m ∧ A007961 m % 10 = 1
 
 theorem P_iff (m : ℕ) : P m ↔ 1 ≤ m ∧ E m = 1 := by
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨h1, ?_⟩
-    unfold E
-    rw [← last_digit m h1]
-    exact h2
-  · rintro ⟨h1, h2⟩
-    refine ⟨h1, ?_⟩
-    rw [last_digit m h1]
-    exact h2
+  exact and_congr_right fun h => by rw [last_digit m h]; rfl
 
 theorem pval (m : ℕ) (h1 : 1 ≤ m) (h : E m = 1) : P m := (P_iff m).2 ⟨h1, h⟩
 

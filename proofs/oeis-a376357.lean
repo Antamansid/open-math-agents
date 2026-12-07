@@ -8,7 +8,7 @@ import OMAStatements.S_oeis_a376357
 -- (b+1)^2, ..., 2^2. For n >= 1 the last decimal digit of A007961(n) is D n n, which is at most 3,
 -- and D (n+1) (n+1) is either D n n + 1 or 0. So every four consecutive numbers after any n
 -- contain a term, which bounds the gaps by 4; the gaps 1, 2, 3, 4 occur at 8-9, 34-36, 13-16
--- and 4-8.
+-- and 4-8. The ranks of these eight endpoints are checked using Nat.count.
 
 namespace S07A376357
 
@@ -107,8 +107,6 @@ theorem P_iff (m : ℕ) : P m ↔ 1 ≤ m ∧ D m m = 0 := by
 
 theorem pval (m : ℕ) (h1 : 1 ≤ m) (h : D m m = 0) : P m := (P_iff m).2 ⟨h1, h⟩
 
-theorem npval (m : ℕ) (h : D m m ≠ 0) : ¬ P m := fun hp => h ((P_iff m).1 hp).2
-
 theorem P_infinite : (Set.ofPred P).Infinite := by
   apply Set.infinite_of_forall_exists_gt
   intro N
@@ -132,41 +130,24 @@ theorem gap (k : ℕ) : Nat.nth P k < Nat.nth P (k + 1) ∧ Nat.nth P (k + 1) �
   have h2 := Nat.le_nth_of_lt_nth_succ h1 hPj
   omega
 
-theorem consec (m m' : ℕ) (hm : P m) (hm' : P m') (hlt : m < m')
-    (hgap : ∀ j, m < j → j < m' → ¬ P j) : ∃ n, 1 ≤ n ∧ a (n + 1) - a n = m' - m := by
-  have hr : m ∈ Set.range (Nat.nth P) := by
-    rw [Nat.range_nth_of_infinite P_infinite]
-    exact hm
-  obtain ⟨k, hk⟩ := Set.mem_range.mp hr
-  have h1 : Nat.nth P k < Nat.nth P (k + 1) :=
-    Nat.nth_strictMono P_infinite (show k < k + 1 by omega)
-  have h2 : P (Nat.nth P (k + 1)) := Nat.nth_mem_of_infinite P_infinite (k + 1)
-  have h3 : m' ≤ Nat.nth P (k + 1) := by
-    by_contra hc
-    exact hgap _ (by omega) (by omega) h2
-  have h4 : Nat.nth P (k + 1) ≤ m' := by
-    by_contra hc
-    have h5 := Nat.le_nth_of_lt_nth_succ (show m' < Nat.nth P (k + 1) by omega) hm'
-    omega
-  refine ⟨k + 1, by omega, ?_⟩
-  rw [a_succ_succ, a_succ]
-  omega
+theorem a_from_count {m k : ℕ} (hm : P m) (hk : Nat.count P m = k) : a (k + 1) = m := by
+  rw [a_succ, ← hk]
+  exact Nat.nth_count hm
 
 private theorem gap_witness (d : ℕ) (h₁ : 1 ≤ d) (h₄ : d ≤ 4) :
     ∃ n, 1 ≤ n ∧ a (n + 1) - a n = d := by
   let start : Fin 4 → ℕ := ![8, 34, 13, 4]
+  let rank : Fin 4 → ℕ := ![1, 10, 3, 0]
   have checked : ∀ i : Fin 4,
       let m := start i
       let m' := m + i.val + 1
-      1 ≤ m ∧ D m m = 0 ∧ D m' m' = 0 ∧
-        ∀ j : Fin m', m < j.val → D j.val j.val ≠ 0 := by decide +kernel
+      P m ∧ P m' ∧ Nat.count P m = rank i ∧ Nat.count P m' = rank i + 1 := by
+    decide +kernel
   let i : Fin 4 := ⟨d - 1, by omega⟩
-  obtain ⟨hm, h0, h0', hbetween⟩ := checked i
-  obtain ⟨n, hn, hg⟩ := consec (start i) (start i + i.val + 1)
-    (pval _ hm h0) (pval _ (by omega) h0') (by omega)
-    (fun j hj hj' => npval j (hbetween ⟨j, hj'⟩ hj))
-  refine ⟨n, hn, ?_⟩
-  dsimp [i] at hg
+  obtain ⟨hm, hm', hc, hc'⟩ := checked i
+  refine ⟨rank i + 1, by omega, ?_⟩
+  rw [a_from_count hm' hc', a_from_count hm hc]
+  dsimp [i]
   omega
 
 theorem main_proof : {d : ℕ | ∃ n : ℕ, 1 ≤ n ∧ a (n + 1) - a n = d} = {1, 2, 3, 4} := by

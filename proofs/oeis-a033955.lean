@@ -55,10 +55,7 @@ theorem prime_remainders_many (p : ℕ) (hp : 65536 ≤ p) :
   let S := p.primesLE \ Nat.primesLE ⌊(p : ℝ) / 3⌋₊
   have hfloor : ⌊(p : ℝ) / 3⌋₊ ≤ p :=
     Nat.floor_le_of_le (by linarith [Nat.cast_nonneg (α := ℝ) p])
-  have hsub : Nat.primesLE ⌊(p : ℝ) / 3⌋₊ ⊆ p.primesLE := by
-    intro q hq
-    obtain ⟨hle, hprime⟩ := Nat.mem_primesLE.mp hq
-    exact Nat.mem_primesLE.mpr ⟨hle.trans hfloor, hprime⟩
+  have hsub := Nat.primesLE_mono hfloor
   have heq : (∑ q ∈ S, log q) =
       Chebyshev.theta p - Chebyshev.theta ((p : ℝ) / 3) := by
     rw [Chebyshev.theta_eq_sum_primesLE_log, Chebyshev.theta_eq_sum_primesLE]
@@ -250,30 +247,18 @@ theorem prime_remainders_count_large
     simpa [u, Nat.succ_eq_add_one] using (Nat.lt_succ_sqrt p)
   have hu_sq : u * u ≤ p := by
     simpa [u] using Nat.sqrt_le p
-  have hu_real : (u : ℝ) ≤ Real.sqrt (p : ℝ) := by
-    calc
-      (u : ℝ) = Real.sqrt ((u : ℝ) ^ 2) := by
-        rw [Real.sqrt_sq (Nat.cast_nonneg _)]
-      _ ≤ Real.sqrt (p : ℝ) := Real.sqrt_le_sqrt (by
-        have hcast : (u : ℝ) * u ≤ p := by exact_mod_cast hu_sq
-        nlinarith [hcast])
+  have hu_real : (u : ℝ) ≤ Real.sqrt (p : ℝ) :=
+    Real.le_sqrt_of_sq_le (by exact_mod_cast (show u ^ 2 ≤ p by simpa [pow_two] using hu_sq))
   have hcard_nat : 3 * u + 2 ≤ S.card := by
     have h' : ((3 * u + 1 : ℕ) : ℝ) < (S.card : ℝ) := by
       norm_num at hcard ⊢
       nlinarith [hu_real]
     exact_mod_cast h'
-  have ht_lo : 3 * u < 4 * (t + 1) := by
-    dsimp [t]
-    omega
-  have ht_hi : 4 * t ≤ 3 * u := by
-    dsimp [t]
-    omega
+  have ht_lo : 3 * u ≤ 4 * (t + 1) := by dsimp [t]; omega
+  have ht_hi : 4 * t ≤ 3 * u := by dsimp [t]; omega
   have hB : B.card ≤ 2 * t := by
     let f : ℕ → ℕ × ℕ := fun q => (p / q - 1, p % q)
     let target : Finset (ℕ × ℕ) := Finset.range 2 ×ˢ Finset.range t
-    have hsub : B ⊆ S := by
-      intro q hq
-      exact (Finset.mem_filter.mp hq).1
     have hcardle : B.card ≤ target.card := by
       apply Finset.card_le_card_of_injOn f (s := B) (t := target)
       · intro q hq
@@ -296,7 +281,6 @@ theorem prime_remainders_count_large
         have hqpos : 0 < q := by omega
         have hrpos : 0 < r := by omega
         have hqpt : p < 3 * q := by omega
-        have hrpt : p < 3 * r := by omega
         have hqdivpos : 0 < p / q := Nat.div_pos hqhi hqpos
         have _hrdivpos : 0 < p / r := Nat.div_pos hrhi hrpos
         have hfirst : p / q - 1 = p / r - 1 := congrArg Prod.fst heq
@@ -310,76 +294,23 @@ theorem prime_remainders_count_large
         exact Nat.mul_left_cancel hqdivpos hmul
     simpa [target] using hcardle
   have hgood : p < t * (3 * u + 2 - 2 * t) := by
-    have hsub : 2 * t ≤ 3 * u + 2 := by omega
-    have htloR : (3 : ℝ) * u < 4 * ((t : ℝ) + 1) := by
-      exact_mod_cast ht_lo
-    have htloR' : 3 * (u : ℝ) / 4 - 1 ≤ (t : ℝ) := by linarith
-    have hthiR : 4 * (t : ℝ) ≤ 3 * (u : ℝ) := by
-      exact_mod_cast ht_hi
-    have hsecR : 3 * (u : ℝ) / 2 + 2 ≤ ((3 * u + 2 - 2 * t : ℕ) : ℝ) := by
-      have hsubcast : ((3 * u + 2 - 2 * t : ℕ) : ℝ) =
-          (3 * (u : ℝ) + 2) - 2 * (t : ℝ) := by
-        rw [Nat.cast_sub hsub]
-        norm_num
-      rw [hsubcast]
-      linarith [hthiR]
-    have htlopos : 0 ≤ 3 * (u : ℝ) / 4 - 1 := by
-      have : (256 : ℝ) ≤ (u : ℝ) := by exact_mod_cast hu
-      linarith
-    have hseclopos : 0 ≤ 3 * (u : ℝ) / 2 + 2 := by positivity
-    have hprod :
-        (3 * (u : ℝ) / 4 - 1) * (3 * (u : ℝ) / 2 + 2) ≤
-          (t : ℝ) * ((3 * u + 2 - 2 * t : ℕ) : ℝ) := by
-      calc
-        (3 * (u : ℝ) / 4 - 1) * (3 * (u : ℝ) / 2 + 2) ≤
-            (t : ℝ) * (3 * (u : ℝ) / 2 + 2) :=
-          mul_le_mul_of_nonneg_right htloR' hseclopos
-        _ ≤ (t : ℝ) * ((3 * u + 2 - 2 * t : ℕ) : ℝ) :=
-          mul_le_mul_of_nonneg_left hsecR (by positivity)
-    have hpoly :
-        (u + 1 : ℝ) * (u + 1) <
-          (3 * (u : ℝ) / 4 - 1) * (3 * (u : ℝ) / 2 + 2) := by
-      have huR : (256 : ℝ) ≤ (u : ℝ) := by exact_mod_cast hu
-      nlinarith [sq_nonneg ((u : ℝ) - 8)]
-    have hnat :
-        ((p : ℝ)) < (t : ℝ) * ((3 * u + 2 - 2 * t : ℕ) : ℝ) := by
-      have hrootR : (p : ℝ) < (u + 1 : ℝ) * (u + 1) := by exact_mod_cast hroot
-      linarith [hpoly, hprod]
-    exact_mod_cast hnat
-  have hgoodcard : 3 * u + 2 - 2 * t ≤ S.card - B.card := by omega
-  have hcardGood : (S \ B).card = S.card - B.card :=
-    Finset.card_sdiff_of_subset (by
-      intro q hq
-      exact (Finset.mem_filter.mp hq).1)
-  have hsumB : (∑ q ∈ B, p % q) + (∑ q ∈ S \ B, p % q) = ∑ q ∈ S, p % q := by
-    simpa [add_comm] using (Finset.sum_sdiff (s₁ := B) (s₂ := S)
-      (f := fun q => p % q) (by
-        intro q hq
-        exact (Finset.mem_filter.mp hq).1))
-  have hsumGood : t * (S.card - B.card) ≤ ∑ q ∈ S \ B, p % q := by
-    have hpoint : ∀ q ∈ S \ B, t ≤ p % q := by
-      intro q hq
-      have hqS : q ∈ S := (Finset.mem_sdiff.mp hq).1
-      have hnot : q ∉ B := (Finset.mem_sdiff.mp hq).2
-      have : ¬ p % q < t := by
-        intro h
-        exact hnot (Finset.mem_filter.mpr ⟨hqS, h⟩)
-      omega
-    calc
-      t * (S.card - B.card) = ∑ _q ∈ S \ B, t := by
-        simp [mul_comm, hcardGood]
-      _ ≤ ∑ q ∈ S \ B, p % q := by
-        apply Finset.sum_le_sum
-        intro q hq
-        exact hpoint q hq
-  have hsumlower : t * (S.card - B.card) ≤ ∑ q ∈ S, p % q := by
-    exact hsumGood.trans (by
-      rw [← hsumB]
-      exact Nat.le_add_left _ _)
-  have hgood' : p < t * (S.card - B.card) := hgood.trans_le
-    (Nat.mul_le_mul_left t hgoodcard)
-  exact hgood'.trans_le hsumlower
-
+    let v := 3 * u + 2 - 2 * t
+    have hv : v + 2 * t = 3 * u + 2 := by dsimp [v]; omega
+    have hprod := Nat.mul_le_mul ht_lo (show 3 * u + 4 ≤ 2 * v by omega)
+    have hv' := Nat.mul_le_mul_left 8 (show v ≤ 3 * u + 2 by omega)
+    change p < t * v
+    nlinarith [Nat.mul_le_mul_right u hu]
+  have hsub : B ⊆ S := fun q hq => (Finset.mem_filter.mp hq).1
+  have hcount : 3 * u + 2 - 2 * t ≤ (S \ B).card := by
+    rw [Finset.card_sdiff_of_subset hsub]
+    omega
+  have hsum : t * (S \ B).card ≤ ∑ q ∈ S \ B, p % q := calc
+    _ = ∑ _q ∈ S \ B, t := by simp [mul_comm]
+    _ ≤ _ := Finset.sum_le_sum fun q hq => by
+      have ⟨hqS, hqB⟩ := Finset.mem_sdiff.mp hq
+      exact Nat.le_of_not_gt (fun h => hqB (Finset.mem_filter.mpr ⟨hqS, h⟩))
+  exact hgood.trans_le ((Nat.mul_le_mul_left t hcount).trans (hsum.trans
+    (Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset (fun _ _ _ => Nat.zero_le _))))
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a033955.main := by
   apply prime_remainders_assemble
