@@ -17,8 +17,8 @@ private theorem ok_iff (n : ℕ) : ok n = true ↔ allowed n := by
   · intro h
     exact h _
 
-private def g (n : ℕ) : ℤ := if ok n then 1 else 0
 private def f (n : ℕ) : ℤ := if ok n then 0 else 1
+private def g (n : ℕ) : ℤ := 1 - f n
 private def U : PowerSeries ℤ := PowerSeries.mk fun _ => 1
 private def F : PowerSeries ℤ := PowerSeries.mk f
 private def G : PowerSeries ℤ := PowerSeries.mk g
@@ -50,7 +50,7 @@ private theorem count_eq (n : ℕ) : count n = c n := by
     rw [Finset.sum_sigma]
     unfold count
     refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-    simp only [g, ok_iff]
+    simp only [g, f, ok_iff]
     split_ifs <;> simp_all
   rw [hsum, Finset.sum_boole]
   congr 1
@@ -88,8 +88,7 @@ private theorem geom : (1 - X) * U = 1 := by
 
 private theorem good_series : G = U - F := by
   ext n
-  simp only [map_sub, coeff_G, coeff_U, coeff_F, g, f]
-  split <;> decide
+  simp only [map_sub, coeff_G, coeff_U, coeff_F, g]
 
 private def excluded (n : ℕ) : ℤ :=
   ∑ i ∈ range (n + 1), f i
@@ -156,26 +155,19 @@ private theorem excluded_bound (n : ℕ) :
     excluded n ≤ (Nat.log 2 (n / 3) : ℤ) + 1 := by
   classical
   let k := Nat.log 2 (n / 3)
-  let e : ℕ ↪ ℕ := ⟨fun j => 3 * 2 ^ j, by
-    intro x y h
-    change 3 * 2 ^ x = 3 * 2 ^ y at h
-    have h' : 2 ^ x = 2 ^ y := by omega
-    exact le_antisymm ((Nat.pow_le_pow_iff_right (by decide : 1 < 2)).1 h'.le)
-      ((Nat.pow_le_pow_iff_right (by decide : 1 < 2)).1 h'.ge)⟩
-  have hsub : (range (n + 1)).filter (fun i => ¬ allowed i) ⊆ (range (k + 1)).map e := by
+  let bad := (range (n + 1)).filter (fun i => ¬ allowed i)
+  have hsub : bad ⊆ (range (k + 1)).image (fun j => 3 * 2 ^ j) := by
     intro i hi
     obtain ⟨hi, hbad⟩ := mem_filter.mp hi
     obtain ⟨j, rfl⟩ : ∃ j, i = 3 * 2 ^ j := by simpa [allowed] using hbad
     have hj : 2 ^ j ≤ n / 3 := by
       have := mem_range.mp hi
       omega
-    have hjk : j < k + 1 := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
-      (hj.trans_lt (Nat.lt_pow_succ_log_self (by decide) (n / 3)))
-    exact mem_map.mpr ⟨j, mem_range.mpr hjk, rfl⟩
-  have hb := card_le_card hsub
-  rw [card_map, card_range] at hb
-  have hsum : excluded n = ((range (n + 1)).filter (fun i => ¬ allowed i)).card := by
-    unfold excluded
+    exact mem_image.mpr ⟨j, mem_range.mpr (Nat.lt_succ_of_le
+      (Nat.le_log_of_pow_le (by decide) hj)), rfl⟩
+  have hb : bad.card ≤ k + 1 := (card_le_card hsub).trans (card_image_le.trans_eq (card_range _))
+  have hsum : excluded n = (bad.card : ℤ) := by
+    unfold excluded bad
     rw [← Finset.sum_boole]
     refine sum_congr rfl fun i _ => ?_
     by_cases h : ok i = true
@@ -203,16 +195,10 @@ private theorem exponential_bound (k : ℕ) (hk : 4 ≤ k) :
 
 private theorem large (n : ℕ) (hn : 48 ≤ n + 1) : 0 < a n := by
   let k := Nat.log 2 ((n + 1) / 3)
-  have hk : 4 ≤ k := by
-    have h := Nat.lt_pow_succ_log_self (by decide : 1 < 2) ((n + 1) / 3)
-    by_contra! hn'
-    have hp := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).2 (show k + 1 ≤ 4 by omega)
-    change (n + 1) / 3 < 2 ^ (k + 1) at h
-    norm_num at hp
-    omega
+  have hk : 4 ≤ k := Nat.le_log_of_pow_le (by decide) (by norm_num; omega)
   have hp : 3 * 2 ^ k ≤ n + 1 := by
-    have h := Nat.pow_log_le_self 2 (show (n + 1) / 3 ≠ 0 by omega)
-    change 2 ^ k ≤ (n + 1) / 3 at h
+    have := Nat.pow_log_le_self 2 (show (n + 1) / 3 ≠ 0 by omega)
+    change 2 ^ k ≤ (n + 1) / 3 at this
     omega
   have hp' : (3 : ℤ) * 2 ^ k ≤ (n : ℤ) + 1 := by exact_mod_cast hp
   have he : excluded (n + 1) ≤ (k : ℤ) + 1 := excluded_bound _

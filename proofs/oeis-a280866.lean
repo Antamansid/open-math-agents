@@ -29,29 +29,23 @@ private theorem pos (i : ℕ) : 0 < a i := by
   | zero => decide
   | succ i => exact (next_spec i).1.1
 
-private theorem seen_mono : Monotone seen := by
-  apply monotone_nat_of_le_succ
-  intro i
-  exact Finset.subset_insert _ _
-
-private theorem mem_now (i : ℕ) : a i ∈ seen i := by
-  cases i with
-  | zero => exact Finset.mem_singleton_self _
-  | succ i => exact Finset.mem_insert_self _ _
-
-private theorem seen_witness {x i : ℕ} (h : x ∈ seen i) : ∃ j, a j = x := by
+private theorem seen_eq (i : ℕ) : seen i = (Finset.range (i+1)).image a := by
   induction i with
-  | zero => exact ⟨0,(Finset.mem_singleton.mp h).symm⟩
+  | zero => simp [seen, state, a]
   | succ i ih =>
-    rcases Finset.mem_insert.mp h with he|ho
-    · exact ⟨i+1,he.symm⟩
-    · exact ih ho
+    change insert (a (i+1)) (seen i) = _
+    rw [Finset.range_add_one, Finset.image_insert, ih]
+
+private theorem mem_seen {x i : ℕ} : x ∈ seen i ↔ ∃ j ≤ i, a j = x := by
+  simp [seen_eq]
+
+private theorem mem_now (i : ℕ) : a i ∈ seen i := mem_seen.mpr ⟨i, le_rfl, rfl⟩
 
 private theorem distinct : Function.Injective a := by
   have sep {i j : ℕ} (hl : i < j) : a i ≠ a j := by
     obtain ⟨k,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j ≠ 0)
     intro he
-    exact (next_spec k).1.2.1 (he ▸ seen_mono (by omega : i ≤ k) (mem_now i))
+    exact (next_spec k).1.2.1 (mem_seen.mpr ⟨i, by omega, he⟩)
   intro i j he
   rcases lt_trichotomy i j with hl|heq|hg
   · exact (sep hl he).elim
@@ -59,9 +53,7 @@ private theorem distinct : Function.Injective a := by
   · exact (sep hg he.symm).elim
 
 private theorem escapes (B : ℕ) : ∃ N, ∀ i ≥ N, B < a i := by
-  have h := (Filter.tendsto_atTop.1 distinct.nat_tendsto_atTop) (B+1)
-  obtain ⟨N,hN⟩ := Filter.eventually_atTop.1 h
-  exact ⟨N,fun i hi => hN i hi⟩
+  exact Filter.eventually_atTop.1 ((Filter.tendsto_atTop.1 distinct.nat_tendsto_atTop) (B+1))
 
 private theorem new_prime (N : ℕ) :
     ∃ i ≥ N, ∃ p : ℕ, p.Prime ∧ p ∣ a (i+1) ∧ ∀ y ∈ seen i, ¬ p ∣ y := by
@@ -72,7 +64,7 @@ private theorem new_prime (N : ℕ) :
     induction j with
     | zero =>
       intro x hx p _ hp
-      obtain ⟨t,ht⟩ := seen_witness hx
+      obtain ⟨t, _, ht⟩ := mem_seen.mp hx
       exact (Nat.le_of_dvd (ht ▸ pos t) hp).trans (Finset.le_sup (f := id) hx)
     | succ j ih =>
       intro x hx p hprime hp
@@ -105,10 +97,9 @@ private theorem new_prime (N : ℕ) :
 private theorem req_after {i p : ℕ} (hp : p.Prime) (hnew : ¬ p ∣ a i)
     (he : a (i+1) = req i*p) : req (i+1) = p := by
   change needed (a i) (a (i+1)) = p
-  have hn := pos (i+1)
   have hs : (a (i+1)).primeFactors.filter (fun d => ¬ d ∣ a i) = {p} := by
     ext d
-    simp only [Finset.mem_filter, Nat.mem_primeFactors_of_ne_zero (Nat.ne_of_gt hn), Finset.mem_singleton]
+    simp only [Finset.mem_filter, Nat.mem_primeFactors_of_ne_zero (pos (i+1)).ne', Finset.mem_singleton]
     constructor
     · rintro ⟨⟨hd,hdv⟩,hno⟩
       rw [he] at hdv
@@ -121,11 +112,9 @@ private theorem req_after {i p : ℕ} (hp : p.Prime) (hnew : ¬ p ∣ a i)
 
 private theorem free_after {i : ℕ} (h : a (i+1) ∣ a i) : req (i+1) = 1 := by
   change needed (a i) (a (i+1)) = 1
-  have hs : (a (i+1)).primeFactors.filter (fun p => ¬ p ∣ a i) = ∅ := by
-    apply Finset.filter_false_of_mem
-    intro p hp
-    exact not_not.mpr ((Nat.mem_primeFactors.mp hp).2.1.trans h)
-  simp [needed,hs]
+  unfold needed
+  rw [Finset.filter_false_of_mem fun _ hp => not_not.mpr ((Nat.dvd_of_mem_primeFactors hp).trans h),
+    Finset.prod_empty]
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a280866.main := by
   refine ⟨distinct,Set.ext fun m => ?_⟩
@@ -138,9 +127,11 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a280866.main := by
     obtain ⟨N,hN⟩ := escapes m
     have never_free {i : ℕ} (hi : N ≤ i) : req i ≠ 1 := by
       intro h
-      have hm' : m ∉ seen i := fun hx => miss (seen_witness hx)
-      have low := (next_spec i).2 (show m ∈ candidates (state i) from ⟨hm,hm',(show req i ∣ m by rw [h]; exact one_dvd m)⟩)
-      exact (Nat.not_le_of_gt (hN (i+1) (by omega))) low
+      have hm' : m ∉ seen i := by
+        intro hx
+        obtain ⟨j, _, hj⟩ := mem_seen.mp hx
+        exact miss ⟨j, hj⟩
+      exact (hN (i+1) (by omega)).not_ge ((next_spec i).2 ⟨hm, hm', by change req i ∣ m; simp [h]⟩)
     obtain ⟨i,hi,p,hp,hd,fresh⟩ := new_prime N
     have hnew := fresh _ (mem_now i)
     have hx := (next_spec i).1.2.2
@@ -159,11 +150,9 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a280866.main := by
       rcases Finset.mem_insert.mp h with heq|hm'
       · exact (Nat.ne_of_lt hbig) heq
       · exact fresh p hm' (dvd_refl _)
-    have hnext := (next_spec (i+1)).2 (show p ∈ candidates (state (i+1)) from
-      ⟨hp.pos,pmiss,(show req (i+1) ∣ p by rw [hreq])⟩)
-    have ep : a (i+1+1) = p := by
-      apply le_antisymm hnext
-      have h := (next_spec (i+1)).1.2.2
-      change req (i+1) ∣ a (i+1+1) at h
-      exact Nat.le_of_dvd (pos _) (hreq ▸ h)
+    have next' := next_spec (i+1)
+    have ep : a (i+1+1) = p := le_antisymm
+      (next'.2 ⟨hp.pos, pmiss, by rw [show needed (state (i+1)).1 (state (i+1)).2.1 = p from hreq]⟩)
+      (Nat.le_of_dvd (pos _) (hreq ▸ next'.1.2.2))
     exact never_free (i := i+1+1) (by omega) (free_after (i := i+1) (ep ▸ hd))
+
