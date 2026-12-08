@@ -137,10 +137,7 @@ theorem W1_aux_block (y t : ℕ) (ht : t ≤ w y + 1) : w (L y + t) = (tau (w y)
   omega
 
 theorem w_L (y : ℕ) : w (L y) = w y + 1 := by
-  have := W1_aux_block y 0 (by omega)
-  rw [Nat.add_zero] at this
-  rw [this]
-  simp [tau]
+  simpa [tau] using W1_aux_block y 0 (Nat.zero_le _)
 
 theorem w_in_block (y t : ℕ) (h1 : 1 ≤ t) (h2 : t ≤ w y + 1) : w (L y + t) = 0 := by
   rw [W1_aux_block y t h2]
@@ -281,16 +278,11 @@ theorem unique_head (m : ℕ) (hm : 1 ≤ m) :
     obtain ⟨⟨hp1, hp2⟩, hp3⟩ := hp
     have hw : w p ≠ 0 := by omega
     obtain ⟨y', rfl⟩ := (w_ne_zero_iff p).mp hw
-    rcases lt_trichotomy y' y with h | h | h
-    · exfalso
-      have h3 : L (y' + 1) ≤ L y := R_aux_L_mono.monotone (by omega)
-      rw [L_succ] at h3
-      rw [w_L] at hp3
-      omega
-    · rw [h]
-    · exfalso
-      have h3 : L (y + 1) ≤ L y' := R_aux_L_mono.monotone (by omega)
-      omega
+    rw [w_L] at hp3
+    have bound (a b : ℕ) (ha : L a ≤ m) (hb : m < L (b+1)) : a ≤ b :=
+      Nat.le_of_lt_succ (R_aux_L_mono.lt_iff_lt.mp (ha.trans_lt hb))
+    exact congrArg L (le_antisymm (bound _ _ hp2 hy2)
+      (bound _ _ hy1 (by rw [L_succ]; omega)))
 
 
 theorem R_aux_iter_one (k : ℕ) (hk : 1 ≤ k) : cnt^[k] 1 = 0 := by
@@ -303,22 +295,11 @@ theorem R_aux_count (m : ℕ) (hm : 1 ≤ m) :
   rw [Finset.sum_boole, Nat.cast_id]
   refine Eq.trans ?_ (unique_head m hm)
   apply Finset.card_nbij' (fun j => m - j) (fun p => m - p)
-  · intro j hj
+  all_goals
+    intro j hj
     simp only [Finset.coe_filter, Finset.mem_range, Finset.mem_Icc, Set.mem_ofPred_eq] at hj ⊢
-    refine ⟨by omega, ?_⟩
-    have : m - (m - j) = j := by omega
-    rw [this]; exact hj.2
-  · intro p hp
-    simp only [Finset.coe_filter, Finset.mem_range, Finset.mem_Icc, Set.mem_ofPred_eq] at hp ⊢
-    refine ⟨by omega, ?_⟩
-    have : m - (m - p) = p := by omega
-    rw [this]; exact hp.2
-  · intro j hj
-    simp only [Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hj
-    simp only; omega
-  · intro p hp
-    simp only [Finset.coe_filter, Finset.mem_Icc, Set.mem_ofPred_eq] at hp
-    simp only; omega
+    have he : m - (m - j) = j := by omega
+    simp only [he] <;> omega
 
 theorem R_aux_phi (m : ℕ) (hm : 1 ≤ m) :
     ∑ j ∈ Finset.range m, cnt^[max j 1] (m - j) = m - 1 := by
@@ -426,6 +407,12 @@ theorem S_L_pred (y : ℕ) : S (L y - 1) = S y + y := by
   · rw [L_succ, show L z + w z + 2 - 1 = L z + (w z + 1) by omega,
       F_aux_block z _ (by omega) (by omega), S_L, F_aux_S_succ]; ring
 
+private theorem fib_block (m : ℕ)
+    (h : S (Nat.fib (m + 1)) + (if Even (m + 1) then 1 else 0) = Nat.fib m) :
+    L (Nat.fib (m + 1)) = Nat.fib (m + 3) + if Even (m + 1) then 0 else 1 := by
+  rw [L, Nat.fib_add_two (n := m + 1), Nat.fib_add_two (n := m)]
+  split_ifs at h ⊢ <;> omega
+
 theorem S_fib (k : ℕ) (hk : 1 ≤ k) :
     S (Nat.fib k) + (if Even k then 1 else 0) = Nat.fib (k - 1) := by
   induction k using Nat.strong_induction_on with
@@ -435,37 +422,29 @@ theorem S_fib (k : ℕ) (hk : 1 ≤ k) :
     | 2, _ => simp [S, w_zero]
     | m + 3, _ =>
       have h := ih (m + 1) (by omega) (by omega)
-      have hf3 : Nat.fib (m + 3) = Nat.fib (m + 1) + Nat.fib (m + 2) := Nat.fib_add_two
-      have hf2 : Nat.fib (m + 2) = Nat.fib m + Nat.fib (m + 1) := Nat.fib_add_two
-      have hL : L (Nat.fib (m + 1)) = 1 + 2 * Nat.fib (m + 1) + S (Nat.fib (m + 1)) := rfl
+      simp only [Nat.add_sub_cancel] at h
+      have hblock := fib_block m h
       have hpar : Even (m + 3) ↔ Even (m + 1) := by simp [Nat.even_add_one]
-      simp only [show m + 3 - 1 = m + 2 by omega, show m + 1 - 1 = m by omega] at h ⊢
+      simp only [hpar, show m + 3 - 1 = m + 2 by omega] at ⊢
+      rw [Nat.fib_add_two (n := m)]
       by_cases he : Even (m + 1)
-      · have he3 : Even (m + 3) := hpar.mpr he
-        simp only [he, he3, if_true] at h ⊢
-        have : Nat.fib (m + 3) = L (Nat.fib (m + 1)) := by omega
-        rw [this, S_L]; omega
-      · have he3 : ¬ Even (m + 3) := fun h' => he (hpar.mp h')
-        simp only [he, he3, if_false] at h ⊢
-        have : Nat.fib (m + 3) = L (Nat.fib (m + 1)) - 1 := by omega
-        rw [this, S_L_pred]; omega
+      · simp only [if_pos he, add_zero] at hblock h
+        rw [← hblock, S_L, if_pos he]
+        omega
+      · simp only [if_neg he, add_zero] at hblock h
+        rw [show Nat.fib (m + 3) = L (Nat.fib (m + 1)) - 1 by omega, S_L_pred, if_neg he]
+        omega
 
 theorem cnt_fib (n : ℕ) (hn : 1 < n) : cnt (Nat.fib n) = Nat.fib (n - 2) := by
   match n, hn with
   | 2, _ => simp [cnt_le_one]
   | m + 3, _ =>
-    have h := S_fib (m + 1) (by omega)
-    have hf3 : Nat.fib (m + 3) = Nat.fib (m + 1) + Nat.fib (m + 2) := Nat.fib_add_two
-    have hf2 : Nat.fib (m + 2) = Nat.fib m + Nat.fib (m + 1) := Nat.fib_add_two
-    have hL : L (Nat.fib (m + 1)) = 1 + 2 * Nat.fib (m + 1) + S (Nat.fib (m + 1)) := rfl
-    have hpos : 0 < Nat.fib (m + 1) := Nat.fib_pos.mpr (by omega)
-    simp only [show m + 1 - 1 = m by omega, show m + 3 - 2 = m + 1 by omega] at h ⊢
-    obtain ⟨z, hz⟩ : ∃ z, Nat.fib (m + 1) = z + 1 := ⟨Nat.fib (m + 1) - 1, by omega⟩
-    have hLs : L (Nat.fib (m + 1)) = L z + w z + 2 := by rw [hz]; exact L_succ z
-    have he : (if Even (m + 1) then 1 else 0) ≤ 1 := by split_ifs <;> omega
-    have key : Nat.fib (m + 3) ≤ L (z + 1) := hz ▸ (by omega)
-    rw [hz]
-    exact cnt_eq z _ (by omega) key
+    have hblock := fib_block m (by simpa using S_fib (m + 1) (by omega))
+    obtain ⟨z, hz⟩ := Nat.exists_eq_add_one_of_ne_zero ((Nat.fib_pos.mpr (by omega : 0 < m+1)).ne')
+    rw [hz, L_succ] at hblock
+    rw [show m + 3 - 2 = m + 1 by omega, hz]
+    have h : (if Even (m + 1) then 0 else 1) ≤ 1 := by split_ifs <;> omega
+    exact cnt_eq z _ (by omega) (by rw [L_succ]; omega)
 
 /-! ## Asymptotics -/
 
@@ -477,30 +456,19 @@ theorem A_aux_c_sq : c ^ 2 + c = 1 := by
   unfold c; nlinarith
 
 theorem A_aux_c_pos : 0 < c := by
-  have h : (1 : ℝ) < Real.sqrt 5 := by
-    rw [show (1 : ℝ) = Real.sqrt 1 by simp]
-    exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
-  unfold c; linarith
+  unfold c
+  nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 5), Real.sqrt_nonneg 5]
 
 theorem A_aux_c_lt_one : c < 1 := by
-  have h : Real.sqrt 5 < 3 := by
-    rw [show (3 : ℝ) = Real.sqrt 9 by
-      rw [show (9 : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
-    exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
-  unfold c; linarith
+  unfold c
+  nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 5), Real.sqrt_nonneg 5]
 
 theorem A_aux_S_block (y t : ℕ) (ht : t ≤ w y + 1) :
     S (L y + t) = S y + y + (if t = 0 then 0 else w y + 1) := by
-  induction t with
-  | zero => simp [S_L]
-  | succ t ih =>
-    have h1 : S (L y + (t + 1)) = S (L y + t) + w (L y + t) := by
-      simp [S, ← add_assoc, Finset.sum_range_succ]
-    rw [h1, ih (by omega)]
-    rcases Nat.eq_zero_or_pos t with rfl | htp
-    · simp [w_L]
-    · rw [w_in_block y t htp (by omega)]
-      simp [Nat.pos_iff_ne_zero.mp htp]
+  by_cases h : t = 0
+  · simp [h, S_L]
+  · rw [if_neg h, F_aux_block y t (by omega) (by omega), S_L]
+    omega
 
 theorem A_aux_log_succ (y z : ℕ) (h : 2 * y + 1 ≤ z) :
     Nat.log 2 (y + 1) + 1 ≤ Nat.log 2 (z + 1) := by
@@ -659,4 +627,5 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a227145.main := by
   · have h : (fun n : ℕ => (OMA.S_oeis_a227145.a n : ℝ)) = fun n => (cnt n : ℝ) := by
       funext n; rw [a_eq]; push_cast; rfl
     rw [h]; exact cnt_equiv
+
 
