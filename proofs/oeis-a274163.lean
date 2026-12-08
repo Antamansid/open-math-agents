@@ -1,5 +1,4 @@
 import OMAStatements.S_oeis_a274163
-import Mathlib
 open Finset Nat Int Polynomial
 
 /-!
@@ -123,31 +122,19 @@ lemma eval_zero_imp (y : ℤ) : ∀ (d : ℕ) (q : ℤ[X]), q.natDegree ≤ d �
   | succ d ih =>
     intro q hd hq h0
     have hdecomp := divX_mul_X_add q
-    have hy : y ≠ 0 := by
-      intro hy0
-      have h := hq 0
-      rw [hy0, abs_zero] at h
-      exact absurd h (not_lt.mpr (abs_nonneg _))
+    have hy : y ≠ 0 := fun e => (abs_nonneg _).not_gt (by simpa [e] using hq 0)
     have h1 : q.divX.eval y * y + q.coeff 0 = 0 := by
       have h := congrArg (eval y) hdecomp
       rw [h0] at h
       simpa using h
     have hc0 : q.coeff 0 = 0 := by
-      by_contra hne
-      have hle : |y| ≤ |q.coeff 0| := by
-        have e : q.coeff 0 = y * -(q.divX.eval y) := by linear_combination h1
-        have ht : q.divX.eval y ≠ 0 := by
-          intro ht
-          rw [ht] at e
-          simp at e
-          exact hne e
-        rw [e, abs_mul, abs_neg]
-        have h1' : 1 ≤ |q.divX.eval y| := one_le_abs ht
-        nlinarith [abs_nonneg y]
-      exact absurd (hq 0) (not_lt.mpr hle)
-    have h2 : q.divX.eval y = 0 := by
-      rw [hc0, add_zero] at h1
-      exact (mul_eq_zero.mp h1).resolve_right hy
+      have hdvd : y ∣ q.coeff 0 := ⟨-q.divX.eval y, by linear_combination h1⟩
+      apply Int.eq_zero_of_dvd_of_natAbs_lt_natAbs hdvd
+      have hb := hq 0
+      rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs] at hb
+      exact_mod_cast hb
+    have h2 : q.divX.eval y = 0 :=
+      (_root_.mul_eq_zero.mp (by simpa [hc0] using h1)).resolve_right hy
     have hdiv : q.divX = 0 :=
       ih q.divX (by rw [natDegree_divX_eq_natDegree_tsub_one]; omega)
         (fun j => by rw [coeff_divX]; exact hq (j + 1)) h2
@@ -176,26 +163,18 @@ lemma ev_inj (k n : ℕ) (hk : n < k) (A B : ℕ[X]) (hA : ∀ j, A.coeff j ≤ 
 
 lemma val_im (k n : ℕ) (hk : n < k) (q : ℕ[X] × ℕ[X]) (hq : q ∈ Q n) :
     (val k q).im = 0 ↔ q.2 = 0 := by
-  have hk0 : (k : ℤ) ≠ 0 := by
-    have : 0 < k := by omega
-    exact_mod_cast this.ne'
+  have hk0 : (k : ℤ) ≠ 0 := by exact_mod_cast (show k ≠ 0 by omega)
+  change (k : ℤ) * ev k q.2 = 0 ↔ q.2 = 0
+  rw [_root_.mul_eq_zero, or_iff_right hk0]
   constructor
   · intro h
-    have h' : (k : ℤ) * ev k q.2 = 0 := h
-    have h0 : ev k q.2 = ev k 0 := by
-      rw [(mul_eq_zero.mp h').resolve_left hk0]
-      simp [ev]
-    exact ev_inj k n hk q.2 0 (coeff_le n q hq).2 (fun j => by simp) h0
+    exact ev_inj k n hk q.2 0 (coeff_le n q hq).2 (by simp) (by simpa [ev] using h)
   · intro h
-    show (k : ℤ) * ev k q.2 = 0
-    rw [h]
-    simp [ev]
+    simp [h, ev]
 
 lemma val_injOn (k n : ℕ) (hk : n < k) : Set.InjOn (val k) (Q n : Set (ℕ[X] × ℕ[X])) := by
   intro q1 h1 q2 h2 h
-  have hk0 : (k : ℤ) ≠ 0 := by
-    have : 0 < k := by omega
-    exact_mod_cast this.ne'
+  have hk0 : (k : ℤ) ≠ 0 := by exact_mod_cast (show k ≠ 0 by omega)
   have hre : ev k q1.1 = ev k q2.1 := congrArg Zsqrtd.re h
   have him : (k : ℤ) * ev k q1.2 = k * ev k q2.2 := congrArg Zsqrtd.im h
   exact Prod.ext (ev_inj k n hk _ _ (coeff_le n q1 h1).1 (coeff_le n q2 h2).1 hre)
@@ -228,20 +207,14 @@ lemma cnt (m : ℕ) :
     obtain ⟨he, hz⟩ := ih
     have hf1 : Function.Injective (fun q : ℕ[X] × ℕ[X] => (q.1 + 1, q.2)) := by
       intro a b h
-      simp only [Prod.mk.injEq] at h
-      refine Prod.ext ?_ h.2
+      have ⟨h₁, h₂⟩ := Prod.mk.inj h
+      refine Prod.ext ?_ h₂
       ext j
-      have := congrArg (fun p : ℕ[X] => p.coeff j) h.1
-      simpa [coeff_add] using this
-    have hXc : ∀ a b : ℕ[X], X * a = X * b → a = b := by
-      intro a b h
-      ext j
-      have := congrArg (fun p : ℕ[X] => p.coeff (j + 1)) h
-      simpa [coeff_X_mul] using this
+      simpa only [coeff_add, add_left_inj] using congrArg (fun p : ℕ[X] => p.coeff j) h₁
     have hf2 : Function.Injective (fun q : ℕ[X] × ℕ[X] => (X * q.2, q.1)) := by
       intro a b h
-      simp only [Prod.mk.injEq] at h
-      exact Prod.ext h.2 (hXc _ _ h.1)
+      have ⟨h₁, h₂⟩ := Prod.mk.inj h
+      exact Prod.ext h₂ (mul_left_cancel₀ X_ne_zero h₁)
     have hne : ∀ a : ℕ[X], a + 1 ≠ 0 := by
       intro a h
       have := congrArg (fun p : ℕ[X] => p.coeff 0) h
@@ -270,12 +243,7 @@ lemma cnt (m : ℕ) :
           (Q (m + 1)).filter (fun q => q.2 = 0) := by
         apply filter_congr
         intro a _
-        constructor
-        · intro h
-          exact hXc _ _ (by simpa using h)
-        · intro h
-          show X * a.2 = 0
-          rw [h, mul_zero]
+        simp [X_ne_zero]
       rw [e1, e2, image_empty, empty_union, card_image_of_injective _ hf2, he]
 
 end OMA.A274163
@@ -288,3 +256,4 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a274163.main := by
     rw [Filter.eventually_atTop]
     exact ⟨m + 2, fun k hk => by rw [s_eq k (m + 1) (by omega), (cnt m).1]⟩
   exact tendsto_const_nhds.congr' (hev.mono fun k hk => hk.symm)
+
