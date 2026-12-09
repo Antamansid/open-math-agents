@@ -97,7 +97,9 @@ lemma w_eq (i : ℕ) : w i = (F (i + 1)).getD i 0 := by
   rw [List.range_eq_range', show 4 * i + 8 = 2 * (2 * i + 4) by ring,
     show (0 : ℕ) = 2 * 0 by rfl, range'_map, rep_F (i + 1) _ (by omega), List.getD_append _ _ _ _ (by omega)]
 
-lemma F_prefix (m k : ℕ) : ∃ t, F (m + k) = F m ++ t := by
+lemma F_prefix {m n : ℕ} (h : m ≤ n) : ∃ t, F n = F m ++ t := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+  clear h
   induction k with
   | zero => exact ⟨[], by simp⟩
   | succ k ih =>
@@ -107,12 +109,10 @@ lemma F_prefix (m k : ℕ) : ∃ t, F (m + k) = F m ++ t := by
 lemma w_eq' (m i : ℕ) (h : i < (F m).length) : w i = (F m).getD i 0 := by
   rw [w_eq]
   rcases le_total m (i + 1) with hm | hm
-  · obtain ⟨t, ht⟩ := F_prefix m (i + 1 - m)
-    rw [show m + (i + 1 - m) = i + 1 by omega] at ht
+  · obtain ⟨t, ht⟩ := F_prefix hm
     rw [ht, List.getD_append _ _ _ _ h]
-  · obtain ⟨t, ht⟩ := F_prefix (i + 1) (m - (i + 1))
+  · obtain ⟨t, ht⟩ := F_prefix hm
     have hF : i + 1 ≤ (F (i + 1)).length := by have := F_len (i + 1); have := ell_le (i + 1); omega
-    rw [show i + 1 + (m - (i + 1)) = m by omega] at ht
     rw [ht, List.getD_append _ _ _ _ (by omega)]
 
 
@@ -122,52 +122,43 @@ lemma wF (m k : ℕ) (hk : k < (tok (S m)).length) :
     List.getD_append_right _ _ _ _ (by omega)]
   congr 1; omega
 
+lemma tok_shape (k : ℕ) :
+    (L k ∧ tok k = [0]) ∨ (¬ L k ∧ tm k = 0 ∧ tok k = [0, 1]) ∨
+      (¬ L k ∧ tm k = 1 ∧ tok k = [1, 0]) := by
+  have := tm_le k
+  by_cases h : L k
+  · exact Or.inl ⟨h, by simp [tok, h]⟩
+  · rcases (by omega : tm k = 0 ∨ tm k = 1) with ht | ht
+    · exact Or.inr (Or.inl ⟨h, ht, by simp [tok, h, ht]⟩)
+    · exact Or.inr (Or.inr ⟨h, ht, by simp [tok, h, ht]⟩)
+
+lemma first (m : ℕ) {x : ℕ} {l : List ℕ} (h : tok (S m) = x :: l) :
+    w (F m).length = x := by
+  simpa [h] using wF m 0 (by simp [h])
+
+lemma second (m : ℕ) {x y : ℕ} (h : tok (S m) = [x, y]) :
+    w ((F m).length + 1) = y := by
+  simpa [h] using wF m 1 (by simp [h])
+
 lemma count_F (m : ℕ) : Nat.count (fun i => w i = 0) (F m).length = m := by
   induction m with
   | zero => simp [F]
   | succ m ih =>
     rw [F, List.length_append, Nat.count_add, ih]
-    have h1 := tm_le (S m)
-    by_cases hL : L (S m)
-    · have ht : tok (S m) = [0] := by simp [tok, hL]
-      have e0 := wF m 0 (by rw [ht]; simp)
-      rw [Nat.add_zero] at e0
-      rw [ht] at e0 ⊢
-      simp [Nat.count_succ, e0]
-    · have ht : tok (S m) = [tm (S m), 1 - tm (S m)] := by simp [tok, hL]
-      have e0 := wF m 0 (by rw [ht]; simp)
-      rw [Nat.add_zero] at e0
-      have e1 := wF m 1 (by rw [ht]; simp)
-      rw [ht] at e0 e1 ⊢
-      simp only [List.getD_cons_zero, List.getD_cons_succ] at e0 e1
-      simp only [List.length_cons, List.length_nil, Nat.count_succ, Nat.count_zero, add_zero, e0, e1]
-      rcases (by omega : tm (S m) = 0 ∨ tm (S m) = 1) with h | h <;> simp [h]
+    rcases tok_shape (S m) with ⟨_, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩
+    · simp [h, Nat.count_succ, first m h]
+    · simp [h, Nat.count_succ, first m h, second m h]
+    · simp [h, Nat.count_succ, first m h, second m h]
 
 def zpos (m : ℕ) : ℕ := (F m).length + (if L (S m) then 0 else tm (S m))
 
 lemma nth_eq (m : ℕ) : Nat.nth (fun i => w i = 0) m = zpos m := by
-  have h1 := tm_le (S m)
   have key : w (zpos m) = 0 ∧ Nat.count (fun i => w i = 0) (zpos m) = m := by
-    by_cases hL : L (S m)
-    · have ht : tok (S m) = [0] := by simp [tok, hL]
-      have e0 := wF m 0 (by rw [ht]; simp)
-      rw [Nat.add_zero] at e0
-      rw [ht] at e0
-      rw [zpos, if_pos hL, Nat.add_zero]
-      exact ⟨by simpa using e0, count_F m⟩
-    · have ht : tok (S m) = [tm (S m), 1 - tm (S m)] := by simp [tok, hL]
-      have e0 := wF m 0 (by rw [ht]; simp)
-      rw [Nat.add_zero] at e0
-      have e1 := wF m 1 (by rw [ht]; simp)
-      rw [ht] at e0 e1
-      simp only [List.getD_cons_zero, List.getD_cons_succ] at e0 e1
-      rw [zpos, if_neg hL]
-      rcases (by omega : tm (S m) = 0 ∨ tm (S m) = 1) with h | h
-      · rw [h]; simp only [add_zero] at e0 ⊢; exact ⟨by rw [e0, h], count_F m⟩
-      · rw [h]
-        refine ⟨by rw [e1, h], ?_⟩
-        rw [Nat.count_succ, count_F m]
-        simp [e0, h]
+    rcases tok_shape (S m) with ⟨h, ht⟩ | ⟨h, hz, ht⟩ | ⟨h, hz, ht⟩
+    · rw [zpos, if_pos h, add_zero, first m ht, count_F]
+      exact ⟨rfl, rfl⟩
+    · simp [zpos, h, hz, first m ht, count_F]
+    · simp [zpos, h, hz, first m ht, second m ht, Nat.count_succ, count_F]
   have := Nat.nth_count (p := fun i => w i = 0) key.1
   rwa [key.2] at this
 
@@ -261,13 +252,10 @@ lemma int_bound (m : ℕ) :
   have ht := tm_le (S m)
   have hz : (F m).length ≤ zpos m ∧ zpos m ≤ (F m).length + 1 := by
     unfold zpos; split_ifs <;> omega
-  have hz2 : zpos m = (F m).length ∨ zpos m = (F m).length + 1 := by omega
-  rw [ha]
-  rw [abs_le] at hb ⊢
-  obtain ⟨h1, h2⟩ := hb
-  have hS' : (S m : ℤ) = m + ell m := by exact_mod_cast hS
-  push_cast at h1 h2 ⊢
-  rcases hz2 with h | h <;> rw [h] <;> push_cast <;> constructor <;> omega
+  rw [ha, abs_le]
+  rw [abs_le] at hb
+  push_cast
+  constructor <;> omega
 
 end OMA.P284790
 
