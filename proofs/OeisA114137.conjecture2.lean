@@ -8,11 +8,6 @@ open scoped ArithmeticFunction.Omega
 
 private def gap : ℕ := 540116963086372950416020252444056834834397468153870722613808923758552325258329600015195536434316150865047256177271991511611230912655965897541633233537969
 
-private theorem power_square {d a p u : ℕ}
-    (hd : d = a * 2) (ha : 2 ^ a ≡ u [MOD p]) : 2 ^ d ≡ u ^ 2 [MOD p] := by
-  rw [hd, pow_mul]
-  exact ha.pow 2
-
 private theorem row_divides {n p d r : ℕ}
     (hn : n % d = r) (hp : 2 ^ d ≡ 1 [MOD p])
     (hr : 2 ^ r + gap ≡ 0 [MOD p]) : p ∣ 2 ^ n + gap := by
@@ -33,86 +28,67 @@ private theorem coverA (n : ℕ) :
     2 ^ r + gap ≡ 0 [MOD p]) _ (n.mod_lt (by omega))
   exact ⟨p, hp, row_divides rfl h.1 h.2⟩
 
-private def primesB : List ℕ :=
-  [3, 23, 29, 43, 67, 71, 89, 97, 113, 127, 257, 281, 337, 353, 397, 433, 449, 577, 641, 673, 683, 1153, 1429, 2113, 2689, 5153, 5419, 6337, 7393, 20857, 38737, 65537, 86171, 122921, 312709, 599479, 6700417, 7416361, 15790321]
+private structure CoverRow where
+  prime : ℕ
+  period : ℕ
+  residue : ℕ
+  deriving DecidableEq
 
-private theorem coverB (n : ℕ) :
-    ∃ p ∈ primesB, p ∣ 2 ^ n + gap := by
-  have h2 : n % 2 = 0 ∨ n % 2 = 1 := by omega
-  rcases h2 with h2 | h2
-  · have h4 : n % 4 = 0 ∨ n % 4 = 2 := by omega
-    rcases h4 with h4 | h4
-    · have h28 : n % 28 = 0 ∨ n % 28 = 4 ∨ n % 28 = 8 ∨ n % 28 = 12 ∨ n % 28 = 16 ∨ n % 28 = 20 ∨ n % 28 = 24 := by omega
-      rcases h28 with h28 | h28 | h28 | h28 | h28 | h28 | h28
-      · have h140 : n % 140 = 0 ∨ n % 140 = 28 ∨ n % 140 = 56 ∨ n % 140 = 84 ∨ n % 140 = 112 := by omega
-        rcases h140 with h140 | h140 | h140 | h140 | h140
-        · exact ⟨7416361, by decide, row_divides (d := 140) (r := 0) (by omega) (by decide) (by decide)⟩
-        · exact ⟨71, by decide, row_divides (d := 35) (r := 28) (by omega) (by decide) (by decide)⟩
-        · exact ⟨281, by decide, row_divides (d := 70) (r := 56) (by omega) (by decide) (by decide)⟩
-        · exact ⟨86171, by decide, row_divides (d := 70) (r := 14) (by omega) (by decide) (by decide)⟩
-        · exact ⟨122921, by decide, row_divides (d := 35) (r := 7) (by omega) (by decide) (by decide)⟩
-      · exact ⟨29, by decide, row_divides (d := 28) (r := 4) (by omega) (by decide) (by decide)⟩
-      · exact ⟨43, by decide, row_divides (d := 14) (r := 8) (by omega) (by decide) (by decide)⟩
-      · exact ⟨113, by decide, row_divides (d := 28) (r := 12) (by omega) (by decide) (by decide)⟩
-      · exact ⟨127, by decide, row_divides (d := 7) (r := 2) (by omega) (by decide) (by decide)⟩
-      · have h84 : n % 84 = 20 ∨ n % 84 = 48 ∨ n % 84 = 76 := by omega
-        rcases h84 with h84 | h84 | h84
-        · exact ⟨337, by decide, row_divides (d := 21) (r := 20) (by omega) (by decide) (by decide)⟩
-        · exact ⟨1429, by decide, row_divides (d := 84) (r := 48) (by omega) (by decide) (by decide)⟩
-        · exact ⟨5419, by decide, row_divides (d := 42) (r := 34) (by omega) (by decide) (by decide)⟩
-      · have h56 : n % 56 = 24 ∨ n % 56 = 52 := by omega
-        rcases h56 with h56 | h56
-        · exact ⟨15790321, by decide, row_divides (d := 56) (r := 24) (by omega) (by decide) (by decide)⟩
-        · have h112 : n % 112 = 52 ∨ n % 112 = 108 := by omega
-          rcases h112 with h112 | h112
-          · exact ⟨5153, by decide, row_divides (d := 112) (r := 52) (by omega) (by decide) (by decide)⟩
-          · have h224 : n % 224 = 108 ∨ n % 224 = 220 := by omega
-            rcases h224 with h224 | h224
-            · exact ⟨449, by decide, row_divides (d := 224) (r := 108) (by omega) (by decide) (by decide)⟩
-            · exact ⟨2689, by decide, row_divides (d := 224) (r := 220) (by omega) (by decide) (by decide)⟩
-    · have h8 : n % 8 = 2 ∨ n % 8 = 6 := by omega
-      rcases h8 with h8 | h8
-      · have h16 : n % 16 = 2 ∨ n % 16 = 10 := by omega
-        rcases h16 with h16 | h16
-        · exact ⟨257, by decide, row_divides (d := 16) (r := 2) (by omega) (by decide) (by decide)⟩
-        · have h32 : n % 32 = 10 ∨ n % 32 = 26 := by omega
-          rcases h32 with h32 | h32
-          · exact ⟨65537, by decide, row_divides (d := 32) (r := 10) (by omega) (by decide) (by decide)⟩
-          · have h64 : n % 64 = 26 ∨ n % 64 = 58 := by omega
-            rcases h64 with h64 | h64
-            · exact ⟨641, by decide, row_divides (d := 64) (r := 26) (by omega) (by decide) (by decide)⟩
-            · exact ⟨6700417, by decide, row_divides (d := 64) (r := 58) (by omega) (by decide) (by decide)⟩
-      · have h24 : n % 24 = 6 ∨ n % 24 = 14 ∨ n % 24 = 22 := by omega
-        rcases h24 with h24 | h24 | h24
-        · have h48 : n % 48 = 6 ∨ n % 48 = 30 := by omega
-          rcases h48 with h48 | h48
-          · exact ⟨97, by decide, row_divides (d := 48) (r := 6) (by omega) (by decide) (by decide)⟩
-          · exact ⟨673, by decide, row_divides (d := 48) (r := 30) (by omega) (by decide) (by decide)⟩
-        · have h72 : n % 72 = 14 ∨ n % 72 = 38 ∨ n % 72 = 62 := by omega
-          rcases h72 with h72 | h72 | h72
-          · exact ⟨433, by decide, row_divides (d := 72) (r := 14) (by omega) (by decide) (by decide)⟩
-          · exact ⟨38737, by decide, row_divides (d := 72) (r := 38) (by omega) (by decide) (by decide)⟩
-          · have h144 : n % 144 = 62 ∨ n % 144 = 134 := by omega
-            rcases h144 with h144 | h144
-            · exact ⟨577, by decide, row_divides (d := 144) (r := 62) (by omega) (by decide) (by decide)⟩
-            · have h288 : n % 288 = 134 ∨ n % 288 = 278 := by omega
-              rcases h288 with h288 | h288
-              · exact ⟨1153, by decide, row_divides (d := 288) (r := 134) (by omega) ((power_square (d := 288) (a := 144) (p := 1153) (u := 1152) (by decide) (by decide)).trans (by decide)) (by decide)⟩
-              · exact ⟨6337, by decide, row_divides (d := 288) (r := 278) (by omega) ((power_square (d := 288) (a := 144) (p := 6337) (u := 6336) (by decide) (by decide)).trans (by decide)) ((power_square (d := 278) (a := 139) (p := 6337) (u := 198) (by decide) (by decide)).add_right gap |>.trans (by decide))⟩
-        · have h264 : n % 264 = 22 ∨ n % 264 = 46 ∨ n % 264 = 70 ∨ n % 264 = 94 ∨ n % 264 = 118 ∨ n % 264 = 142 ∨ n % 264 = 166 ∨ n % 264 = 190 ∨ n % 264 = 214 ∨ n % 264 = 238 ∨ n % 264 = 262 := by omega
-          rcases h264 with h264 | h264 | h264 | h264 | h264 | h264 | h264 | h264 | h264 | h264 | h264
-          · exact ⟨23, by decide, row_divides (d := 11) (r := 0) (by omega) (by decide) (by decide)⟩
-          · exact ⟨67, by decide, row_divides (d := 66) (r := 46) (by omega) (by decide) (by decide)⟩
-          · exact ⟨89, by decide, row_divides (d := 11) (r := 4) (by omega) (by decide) (by decide)⟩
-          · exact ⟨353, by decide, row_divides (d := 88) (r := 6) (by omega) (by decide) (by decide)⟩
-          · exact ⟨397, by decide, row_divides (d := 44) (r := 30) (by omega) (by decide) (by decide)⟩
-          · exact ⟨683, by decide, row_divides (d := 22) (r := 10) (by omega) (by decide) (by decide)⟩
-          · exact ⟨2113, by decide, row_divides (d := 44) (r := 34) (by omega) (by decide) (by decide)⟩
-          · exact ⟨7393, by decide, row_divides (d := 264) (r := 190) (by omega) ((power_square (d := 264) (a := 132) (p := 7393) (u := 7392) (by decide) (by decide)).trans (by decide)) (by decide)⟩
-          · exact ⟨20857, by decide, row_divides (d := 66) (r := 16) (by omega) (by decide) (by decide)⟩
-          · exact ⟨312709, by decide, row_divides (d := 132) (r := 106) (by omega) (by decide) (by decide)⟩
-          · exact ⟨599479, by decide, row_divides (d := 33) (r := 31) (by omega) (by decide) (by decide)⟩
-  · exact ⟨3, by decide, row_divides (d := 2) (r := 1) (by omega) (by decide) (by decide)⟩
+private def rowsB : List CoverRow := [
+  ⟨7416361, 140, 0⟩, ⟨71, 35, 28⟩, ⟨281, 70, 56⟩, ⟨86171, 70, 14⟩, ⟨122921, 35, 7⟩,
+  ⟨29, 28, 4⟩, ⟨43, 14, 8⟩, ⟨113, 28, 12⟩, ⟨127, 7, 2⟩, ⟨337, 21, 20⟩,
+  ⟨1429, 84, 48⟩, ⟨5419, 42, 34⟩, ⟨15790321, 56, 24⟩, ⟨5153, 112, 52⟩, ⟨449, 224, 108⟩,
+  ⟨2689, 224, 220⟩, ⟨257, 16, 2⟩, ⟨65537, 32, 10⟩, ⟨641, 64, 26⟩, ⟨6700417, 64, 58⟩,
+  ⟨97, 48, 6⟩, ⟨673, 48, 30⟩, ⟨433, 72, 14⟩, ⟨38737, 72, 38⟩, ⟨577, 144, 62⟩,
+  ⟨1153, 288, 134⟩, ⟨6337, 288, 278⟩, ⟨23, 11, 0⟩, ⟨67, 66, 46⟩, ⟨89, 11, 4⟩,
+  ⟨353, 88, 6⟩, ⟨397, 44, 30⟩, ⟨683, 22, 10⟩, ⟨2113, 44, 34⟩, ⟨7393, 264, 190⟩,
+  ⟨20857, 66, 16⟩, ⟨312709, 132, 106⟩, ⟨599479, 33, 31⟩, ⟨3, 2, 1⟩]
+
+private def primesB : List ℕ := rowsB.map CoverRow.prime
+
+private def hit (m r : ℕ) : Bool :=
+  rowsB.any fun row => m % row.period == 0 && r % row.period == row.residue
+
+/-- A passed node either matches a covering row, or all its refinements pass.
+Refinements split n ≡ r mod m by its next digit in radix k. -/
+private def covers (m r : ℕ) : List ℕ → Bool
+  | [] => hit m r
+  | k :: ks => hit m r ||
+      (k != 0 && (List.range k).all fun j => covers (m*k) (r+m*j) ks)
+
+private theorem hit_sound {m r n : ℕ} (h : hit m r = true) (hn : n % m = r) :
+    ∃ row ∈ rowsB, n % row.period = row.residue := by
+  obtain ⟨row,hm,hp⟩ := List.any_eq_true.mp h
+  simp only [Bool.and_eq_true, beq_iff_eq, ← Nat.dvd_iff_mod_eq_zero] at hp
+  exact ⟨row,hm,by rw [← Nat.mod_mod_of_dvd n hp.1, hn, hp.2]⟩
+
+private theorem covers_sound (ks : List ℕ) (m r n : ℕ)
+    (hm : 0 < m) (hn : n % m = r) (passed : covers m r ks = true) :
+    ∃ row ∈ rowsB, n % row.period = row.residue := by
+  induction ks generalizing m r with
+  | nil => exact hit_sound passed hn
+  | cons k ks ih =>
+    simp only [covers, Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne] at passed
+    rcases passed with hitHere | ⟨hk,all⟩
+    · exact hit_sound hitHere hn
+    · let u := n % (m*k)
+      let j := u/m
+      have hm' : 0 < m*k := Nat.mul_pos hm hk.bot_lt
+      have hj : j < k := (Nat.div_lt_iff_lt_mul hm).mpr
+        (by simpa only [u, Nat.mul_comm] using Nat.mod_lt n hm')
+      have hmod : u % m = r := (Nat.mod_mod_of_dvd n (dvd_mul_right m k)).trans hn
+      have hu : u = r+m*j := by
+        simpa [j, hmod, Nat.add_comm] using (Nat.div_add_mod u m).symm
+      exact ih (m*k) (r+m*j) hm' hu (List.all_eq_true.mp all j (List.mem_range.mpr hj))
+
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 20000 in
+private theorem coverB (n : ℕ) : ∃ p ∈ primesB, p ∣ 2 ^ n + gap := by
+  obtain ⟨row,hr,hn⟩ := covers_sound [2,2,7,2,2,3,11,2,5,2,3] 1 0 n
+    (by decide) (Nat.mod_one n) (by decide +kernel)
+  obtain ⟨hp,hg⟩ := (by decide +kernel : ∀ row ∈ rowsB,
+    2 ^ row.period ≡ 1 [MOD row.prime] ∧ 2 ^ row.residue + gap ≡ 0 [MOD row.prime]) row hr
+  exact ⟨row.prime,List.mem_map_of_mem hr,row_divides hn hp hg⟩
 
 private theorem factor_bounds : ∀ p ∈ primesA, ∀ q ∈ primesB,
     1 < p ∧ 1 < q ∧ Nat.Coprime p q ∧ p * q < gap := by decide
@@ -164,3 +140,4 @@ theorem disproof : ¬ (∀ k : ℕ, Odd k → ∃ n : ℕ, OeisA114137.a n = k) 
 end A114137Cover
 
 theorem OMA.disproof : ¬ (type_of% @OeisA114137.conjecture2) := A114137Cover.disproof
+
