@@ -9,6 +9,11 @@ of positive order at the same height. -/
 open Complex DirichletCharacter Filter Set ZetaZeros
 open scoped ComplexConjugate Topology
 
+private theorem punctured_connected : IsPreconnected ({1} : Set ℂ)ᶜ :=
+  (isConnected_compl_singleton_of_one_lt_rank (by simp) (1 : ℂ)).isPreconnected
+
+private theorem two_mem : (2 : ℂ) ∈ ({1} : Set ℂ)ᶜ := by norm_num
+
 private theorem analyticLFunctionAwayFromOne {M : ℕ} [NeZero M]
     (χ : DirichletCharacter ℂ M) : AnalyticOnNhd ℂ (LFunction χ) ({1} : Set ℂ)ᶜ :=
   DifferentiableOn.analyticOnNhd
@@ -36,85 +41,57 @@ private theorem conjugateLFunction {M : ℕ} [NeZero M]
     · simp only [LSeries.term, if_neg hn, map_div₀]
       have hχ : conj (χ (n : ZMod M)) = χ⁻¹ (n : ZMod M) := MulChar.star_apply' χ _
       rw [hχ, ← conj_cpow _ _ (by rw [natCast_arg]; positivity), conj_natCast]
-  have heq : EqOn (fun z ↦ conj (LFunction χ (conj z))) (LFunction χ⁻¹) ({1} : Set ℂ)ᶜ :=
-    han.eqOn_of_preconnected_of_eventuallyEq (analyticLFunctionAwayFromOne χ⁻¹)
-      (isConnected_compl_singleton_of_one_lt_rank (by simp) (1 : ℂ)).isPreconnected
-      (by norm_num : (2 : ℂ) ∈ ({1} : Set ℂ)ᶜ)
-      (eventuallyEq_of_mem
-        ((isOpen_lt continuous_const continuous_re).mem_nhds (by norm_num)) hseries)
-  exact heq hs
+  exact han.eqOn_of_preconnected_of_eventuallyEq (analyticLFunctionAwayFromOne χ⁻¹)
+    punctured_connected two_mem
+    (eventuallyEq_of_mem
+      ((isOpen_lt continuous_const continuous_re).mem_nhds (by norm_num)) hseries) hs
 
 private theorem reflectedLFunctionZero {M : ℕ} [NeZero M]
     {χ : DirichletCharacter ℂ M} (hχ : χ.IsPrimitive) {z : ℂ}
     (hpos : 0 < z.re) (hlt : z.re < 1) (hz : LFunction χ z = 0) :
     LFunction χ (1 - conj z) = 0 := by
-  have hc : (conj z).re = z.re := conj_re z
-  have hc0 : conj z ≠ 0 := by
-    intro h
-    rw [h, zero_re] at hc
-    linarith
-  have hc1 : conj z ≠ 1 := by
-    intro h
-    rw [h, one_re] at hc
-    linarith
-  have hw0 : 1 - conj z ≠ 0 := sub_ne_zero.mpr hc1.symm
-  have hzero : LFunction χ⁻¹ (conj z) = 0 := by
+  classical
+  have hc0 : conj z ≠ 0 := ne_of_apply_ne re (by simpa using hpos.ne')
+  have hc1 : conj z ≠ 1 := ne_of_apply_ne re (by simpa using hlt.ne)
+  have heq : LFunction χ⁻¹ (conj z) = 0 := by
     simpa [hz] using (conjugateLFunction χ hc1).symm
   have hgamma : gammaFactor χ⁻¹ (conj z) ≠ 0 := by
-    rcases (χ⁻¹).even_or_odd with he | ho
-    · rw [he.gammaFactor_def]
-      exact Gammaℝ_ne_zero_of_re_pos (by simpa only [hc] using hpos)
-    · rw [ho.gammaFactor_def]
-      apply Gammaℝ_ne_zero_of_re_pos
-      rw [add_re, hc, one_re]
+    unfold gammaFactor
+    split_ifs <;> apply Gammaℝ_ne_zero_of_re_pos
+    · simpa using hpos
+    · simp [add_re]
       linarith
-  rw [LFunction_eq_completed_div_gammaFactor _ _ (Or.inl hc0)] at hzero
-  have hcompleted : completedLFunction χ⁻¹ (conj z) = 0 :=
-    (div_eq_zero_iff.mp hzero).resolve_right hgamma
-  rw [LFunction_eq_completed_div_gammaFactor _ _ (Or.inl hw0),
-    hχ.completedLFunction_one_sub, hcompleted, mul_zero, zero_div]
+  rw [LFunction_eq_completed_div_gammaFactor _ _ (Or.inl hc0)] at heq
+  rw [LFunction_eq_completed_div_gammaFactor _ _ (Or.inl (sub_ne_zero.mpr hc1.symm)),
+    hχ.completedLFunction_one_sub, (div_eq_zero_iff.mp heq).resolve_right hgamma,
+    mul_zero, zero_div]
 
 private theorem positiveLFunctionOrder {M : ℕ} [NeZero M]
     (χ : DirichletCharacter ℂ M) {w : ℂ} (hw : w ≠ 1)
     (hz : LFunction χ w = 0) : 0 < analyticOrderNatAt (LFunction χ) w := by
   have han := analyticLFunctionAwayFromOne χ
-  have hfinite : analyticOrderAt (LFunction χ) w ≠ ⊤ := by
-    intro ht
-    have heq : EqOn (LFunction χ) (fun _ ↦ 0) ({1} : Set ℂ)ᶜ :=
-      han.eqOn_of_preconnected_of_eventuallyEq analyticOnNhd_const
-        (isConnected_compl_singleton_of_one_lt_rank (by simp) (1 : ℂ)).isPreconnected
-        hw (analyticOrderAt_eq_top.mp ht)
-    exact LFunction_ne_zero_of_one_le_re χ (s := (2 : ℂ)) (Or.inr (by norm_num)) (by norm_num)
-      (heq (by norm_num : (2 : ℂ) ∈ ({1} : Set ℂ)ᶜ))
-  apply Nat.pos_of_ne_zero
-  intro hzero
-  have hne := (han w hw).analyticOrderAt_ne_zero.mpr hz
-  apply hne
-  rw [← Nat.cast_analyticOrderNatAt hfinite, hzero, Nat.cast_zero]
+  have htwo := (han 2 two_mem).analyticOrderAt_eq_zero.mpr
+    (LFunction_ne_zero_of_one_le_re χ (s := (2 : ℂ)) (Or.inr (by norm_num)) (by norm_num))
+  have hfin := han.analyticOrderAt_ne_top_of_isPreconnected punctured_connected two_mem hw
+    (htwo ▸ ENat.zero_ne_top)
+  exact Nat.pos_of_ne_zero fun h ↦ (han w hw).analyticOrderAt_ne_zero.mpr hz (by
+    rw [← Nat.cast_analyticOrderNatAt hfin, h, Nat.cast_zero])
 
 theorem OMA.solution : OMA.R_DirichletCharacter_simple_prop_lt_R1_H1_R1.H1 := by
-  intro M _ χ hχ T hT Z hZ
+  intro M _ χ hχ T _ Z hZ
   dsimp only
-  intro z hz hoff _hsimple
-  have hzmem : z ∈ nontrivialZeros (LFunction χ) T (2 * T) := by
+  intro z hz hoff _
+  have hm : z ∈ nontrivialZeros (LFunction χ) T (2 * T) := by
     rw [← hZ]
     exact hz
-  obtain ⟨hz0, hpos, hlt, him_lo, him_hi⟩ := hzmem
-  let w : ℂ := 1 - conj z
-  have hwr : w.re = 1 - z.re := by simp [w, sub_re]
-  have hwi : w.im = z.im := by simp [w, sub_im]
-  have hw0 : LFunction χ w = 0 := reflectedLFunctionZero hχ hpos hlt hz0
-  have hwne : w ≠ z := by
-    intro h
-    apply hoff
-    rw [h] at hwr
-    linarith
-  have hw1 : w ≠ 1 := by
-    intro h
-    rw [h, one_re] at hwr
-    linarith
-  refine ⟨w, ?_, hwne, hwi, positiveLFunctionOrder χ hw1 hw0⟩
+  obtain ⟨hz0, hpos, hlt, hlo, hhi⟩ := hm
+  let w := 1 - conj z
+  have hr : w.re = 1 - z.re := by simp [w, sub_re]
+  have hi : w.im = z.im := by simp [w, sub_im]
+  have hw := reflectedLFunctionZero hχ hpos hlt hz0
+  have hwne : w ≠ z := ne_of_apply_ne re (by rw [hr]; intro h; exact hoff (by linarith))
+  have hw1 : w ≠ 1 := ne_of_apply_ne re (by rw [hr, one_re]; linarith)
+  refine ⟨w, ?_, hwne, hi, positiveLFunctionOrder χ hw1 hw⟩
   change w ∈ (Z : Set ℂ)
   rw [hZ]
-  exact ⟨hw0, by rw [hwr]; linarith, by rw [hwr]; linarith,
-    by simpa only [hwi] using him_lo, by simpa only [hwi] using him_hi⟩
+  exact ⟨hw, by rw [hr]; linarith, by rw [hr]; linarith, hi.symm ▸ hlo, hi.symm ▸ hhi⟩
